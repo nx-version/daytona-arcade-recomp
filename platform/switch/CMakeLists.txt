@@ -80,7 +80,10 @@ set_source_files_properties("${DAYTONA_ROOT}/src/runtime/cpu.cpp" "${DAYTONA_ROO
 # The shared runtime's fast paths (src/runtime/fast_paths.h; the same results, as on the Vita).
 option(DAYTONA_SWITCH_FAST_PATHS "Shared runtime fast paths (M2_FAST_BUS/TGP/CPU/GEO)" ON)
 if(DAYTONA_SWITCH_FAST_PATHS)
-    target_compile_definitions(runtime PUBLIC M2_FAST_BUS=1 M2_FAST_TGP=1 M2_FAST_CPU=1 M2_FAST_GEO=1)
+    # M2_FAST_GEN: the runtime support M2_FAST_CPU needs (Cpu::work_ram); it runs the generated
+    # code that is not rewritten unchanged (as on the Vita). PUBLIC: the generated code must see
+    # the same Cpu and Lockstep layouts as the runtime.
+    target_compile_definitions(runtime PUBLIC M2_FAST_BUS=1 M2_FAST_TGP=1 M2_FAST_CPU=1 M2_FAST_GEO=1 M2_FAST_GEN=1)
 endif()
 # (7z ROM sets: not on the Switch for now; use the .zip.)
 
