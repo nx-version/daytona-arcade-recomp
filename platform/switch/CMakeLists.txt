@@ -133,6 +133,7 @@ add_library(imgui STATIC "${IMGUI_DIR}/imgui.cpp" "${IMGUI_DIR}/imgui_draw.cpp" 
 target_include_directories(imgui SYSTEM PUBLIC "${IMGUI_DIR}" PRIVATE "${IMGUI_DIR}/backends" "${DKSH_DIR}")
 target_link_libraries(imgui PUBLIC SDL3::SDL3)
 target_compile_options(imgui PRIVATE -w)
+target_compile_definitions(imgui PRIVATE IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS) # (no fork/exec on the Switch)
 
 # The app: the desktop's own sources. The hardware renderer is compiled in but does not start
 # (its shaders are SPIR-V/DXIL/MSL only): the software renderer draws.
