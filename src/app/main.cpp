@@ -211,6 +211,11 @@ int main(int argc, char **argv) {
 #ifdef __SWITCH__
     if (cfg.rom_path.empty()) cfg.rom_path = "sdmc:/switch/daytona/" M2_ROMSET ".zip"; // beside the .nro
     cfg.fullscreen = true;
+    // Test and Service on the sticks' clicks, also in settings saved before they had them
+    if (cfg.controls.bind[app::Test].pad.kind == app::PadInput::None)
+        cfg.controls.bind[app::Test].pad = {app::PadInput::Button, SDL_GAMEPAD_BUTTON_LEFT_STICK};
+    if (cfg.controls.bind[app::Service].pad.kind == app::PadInput::None)
+        cfg.controls.bind[app::Service].pad = {app::PadInput::Button, SDL_GAMEPAD_BUTTON_RIGHT_STICK};
 #endif
     uint64_t max_frames = 0;
     bool autostart = false;
@@ -556,6 +561,10 @@ int main(int argc, char **argv) {
             game->set_stretch_backdrop(cfg.stretch_backdrop);
             rt::GameLoop::set_draw_distance(cfg.draw_distance);
             game->set_draw_budget(cfg.draw_budget);
+#ifdef __SWITCH__
+            const uint64_t perf_start = SDL_GetTicksNS();
+            const uint64_t perf_frames_before = game->frames();
+#endif
             for (int frames = pacer.frames(now); frames > 0; --frames) {
                 cfg.controls.slow_steer = game->menu_screen();
                 { // a new menu screen: these two words of the game's memory change once, as circuit select hands over to transmission select
@@ -590,6 +599,21 @@ int main(int argc, char **argv) {
                 new_frame = have_frame = true;
                 if (max_frames && game->frames() >= max_frames) running = false;
             }
+#ifdef __SWITCH__
+            { // every 5 s: the game's frames per second and the time its frames took (nxlink's log)
+                static uint64_t perf_t0 = 0, perf_game_ns = 0, perf_n = 0, perf_worst = 0, perf_loops = 0;
+                const uint64_t t = SDL_GetTicksNS(), spent = t - perf_start, n = game->frames() - perf_frames_before;
+                if (!perf_t0) perf_t0 = t;
+                perf_game_ns += spent, perf_n += n, ++perf_loops;
+                if (n) perf_worst = std::max(perf_worst, spent / n);
+                if (t - perf_t0 >= 5000000000ull) {
+                    const double secs = double(t - perf_t0) / 1e9;
+                    std::printf("daytona: perf %.2f frames/s, game %.2f ms/frame (worst %.2f), %.1f loops/s\n",
+                        perf_n / secs, perf_n ? perf_game_ns / 1e6 / perf_n : 0.0, perf_worst / 1e6, perf_loops / secs);
+                    perf_t0 = t, perf_game_ns = perf_n = perf_worst = perf_loops = 0;
+                }
+            }
+#endif
             // the drive board's commands this frame, as force feedback
             ffb.update(std::exchange(game->board().io().drive_commands, {}), devices, cfg.controls, cfg.ffb_strength,
                        cfg.ffb_invert, cfg.ffb_log, game->frames(),
@@ -717,7 +741,19 @@ int main(int argc, char **argv) {
                 blit.destination.y = (sh - dh) / 2;
                 blit.destination.w = dw;
                 blit.destination.h = dh;
+#ifdef __SWITCH__
+                { // deko3d's blit clears only its rectangle: clear the whole screen first (the launcher's last frame)
+                    SDL_GPUColorTargetInfo clear{};
+                    clear.texture = swap;
+                    clear.load_op = SDL_GPU_LOADOP_CLEAR;
+                    clear.store_op = SDL_GPU_STOREOP_STORE;
+                    clear.clear_color = SDL_FColor{0, 0, 0, 1};
+                    SDL_EndGPURenderPass(SDL_BeginGPURenderPass(cmd, &clear, 1, nullptr));
+                }
+                blit.load_op = SDL_GPU_LOADOP_LOAD;
+#else
                 blit.load_op = SDL_GPU_LOADOP_CLEAR;
+#endif
                 blit.clear_color = SDL_FColor{0, 0, 0, 1};
                 blit.filter = SDL_GPU_FILTER_LINEAR;
                 SDL_BlitGPUTexture(cmd, &blit);

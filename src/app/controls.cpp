@@ -180,8 +180,14 @@ void Controls::set_defaults() {
     b(View4, SDL_SCANCODE_F, PadInput::Button, SDL_GAMEPAD_BUTTON_NORTH);
     b(Coin, SDL_SCANCODE_5, PadInput::Button, SDL_GAMEPAD_BUTTON_BACK);
     b(Start, SDL_SCANCODE_RETURN, PadInput::Button, SDL_GAMEPAD_BUTTON_START);
+#ifdef __SWITCH__
+    // No F2/F3 keys: the sticks' clicks (test mode: Service moves, Test chooses)
+    b(Test, SDL_SCANCODE_F2, PadInput::Button, SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    b(Service, SDL_SCANCODE_F3, PadInput::Button, SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+#else
     b(Test, SDL_SCANCODE_F2, PadInput::None, 0);
     b(Service, SDL_SCANCODE_F3, PadInput::None, 0);
+#endif
     deadzone = 0.08f;
     joy_deadzone = 0.02f;
     wheel_sensitivity = 1.0f;
