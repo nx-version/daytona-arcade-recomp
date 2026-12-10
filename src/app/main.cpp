@@ -207,6 +207,10 @@ int main(int argc, char **argv) {
         if (!std::strcmp(argv[i], "--profile")) app::Config::profile = argv[i + 1];
     open_log();
 #ifdef __SWITCH__
+    for (int i = 1; i + 1 < argc; i++) // --env NAME=value (nxlink's arguments): e.g. DK3D_STATS=1, the GPU's time per frame
+        if (!std::strcmp(argv[i], "--env"))
+            if (const char *eq = std::strchr(argv[i + 1], '='))
+                SDL_setenv_unsafe(std::string(argv[i + 1], size_t(eq - argv[i + 1])).c_str(), eq + 1, 1);
     // Nintendo Switch: sockets for link play and nxlink; started from nxlink, the log goes to its host
     const bool sockets = R_SUCCEEDED(socketInitializeDefault());
     if (sockets) nxlinkStdio();
