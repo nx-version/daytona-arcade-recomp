@@ -111,7 +111,18 @@ GPU 768 MHz, memory 1600 MHz) in the attract demo, CPU time per frame:
 | whole frame | 4.7–6.1 ms | about 52 ms |
 | frames/s | 57–58 (full speed, the arcade's 57.52) | about 19 |
 
-Supersampling (the launcher's hardware renderer option) was not measured yet.
+The GPU's time per frame (the deko3d driver's `DK3D_STATS=1`, passed through
+nxlink as `-- --env DK3D_STATS=1`), docked, in the attract demo:
+
+| Super sampling | 3D target | GPU busy per frame | frames/s |
+|---|---|---|---|
+| Off | 896 x 384 | 1.4–3.8 ms (8–22%) | 57–58 |
+| 2x | 1792 x 768 | 9.1–10.6 ms (55–64%) | 57–58 |
+
+2x keeps full speed docked, with the longest frame's GPU work at 12.8 ms of
+the 17.4 ms a frame has. 3x and 4x (2.25 and 4 times the pixels of 2x) and
+handheld mode (a lower GPU clock) were not measured; they are not expected to
+keep full speed with 2x's figures.
 
 During the game a line in the top-left corner shows the last second's speed,
 the parts of a frame, the dock state and the clocks; nxlink's log gets the
