@@ -35,6 +35,10 @@
 #include "app/touch_overlay.h"
 #endif
 
+#ifdef __SWITCH__
+#include <switch.h> // nxlink's log, sockets (link play)
+#endif
+
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -197,8 +201,17 @@ int main(int argc, char **argv) {
     for (int i = 1; i + 1 < argc; i++) // before anything reads or writes the data folder
         if (!std::strcmp(argv[i], "--profile")) app::Config::profile = argv[i + 1];
     open_log();
+#ifdef __SWITCH__
+    // Nintendo Switch: sockets for link play and nxlink; started from nxlink, the log goes to its host
+    const bool sockets = R_SUCCEEDED(socketInitializeDefault());
+    if (sockets) nxlinkStdio();
+#endif
     app::Config cfg;
     cfg.load();
+#ifdef __SWITCH__
+    if (cfg.rom_path.empty()) cfg.rom_path = "sdmc:/switch/daytona/" M2_ROMSET ".zip"; // beside the .nro
+    cfg.fullscreen = true;
+#endif
     uint64_t max_frames = 0;
     bool autostart = false;
     for (int i = 1; i < argc; i++) {
@@ -241,8 +254,12 @@ int main(int argc, char **argv) {
     constexpr int W = rt::GameLoop::kWidth, H = rt::GameLoop::kHeight;
     const int kMaxW = W + 2 * rt::GameLoop::wide_margin(app::Config::kMaxAspect);
     int screen_w = W; // this frame's width: W, or wider with widescreen
+#ifdef __SWITCH__
+    SDL_Window *window = SDL_CreateWindow("Daytona USA", 1280, 720, SDL_WINDOW_FULLSCREEN);
+#else
     SDL_Window *window = SDL_CreateWindow("Daytona USA", W * 2, H * 2,
                                           SDL_WINDOW_RESIZABLE | (cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+#endif
     if (!window) return fail("SDL_CreateWindow");
     app::apply_fullscreen_mode(window, cfg.fullscreen_mode);
     SDL_Log("SDL %d; compiled GPU backends: %d", SDL_GetVersion(), SDL_GetNumGPUDrivers());
@@ -265,7 +282,13 @@ int main(int argc, char **argv) {
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
     ImGui::StyleColorsDark();
-#ifdef SDL_PLATFORM_IOS
+#if defined(__SWITCH__)
+    // A television or the handheld's 1280x720 screen, read from a distance; the launcher by the
+    // controller (D-pad and face buttons) or the touch screen
+    ImGui::GetStyle().FontSizeBase = 22.0f;
+    ImGui::GetStyle().ScaleAllSizes(1.6f);
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+#elif defined(SDL_PLATFORM_IOS)
     // UIKit reports logical points; the SDL backend handles Retina framebuffer
     // scaling. Applying the display scale here again makes controls oversized.
     ImGui::GetStyle().FontSizeBase = 17.0f;
@@ -465,6 +488,14 @@ int main(int argc, char **argv) {
             } else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_ESCAPE) {
                 in_launcher = true; // pause and show the launcher
             }
+#ifdef __SWITCH__
+            // No Esc key: - and + together (coin and start) open the launcher
+            else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && devices.pad &&
+                     SDL_GetGamepadButton(devices.pad, SDL_GAMEPAD_BUTTON_BACK) &&
+                     SDL_GetGamepadButton(devices.pad, SDL_GAMEPAD_BUTTON_START)) {
+                in_launcher = true;
+            }
+#endif
         }
 
 #ifdef M2_MOBILE
@@ -750,5 +781,8 @@ int main(int argc, char **argv) {
         else std::fprintf(stderr, "daytona: could not start %s (%s)\n", launcher.other_game().c_str(), SDL_GetError());
     }
     SDL_Quit();
+#ifdef __SWITCH__
+    if (sockets) socketExit();
+#endif
     return 0;
 }

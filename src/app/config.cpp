@@ -16,6 +16,12 @@ namespace app {
 std::string Config::pref_dir() {
     // per ROM set (and profile): settings, EEPROM, backup RAM
     const std::string app = profile.empty() ? std::string(M2_ROMSET) : std::string(M2_ROMSET) + "-" + profile;
+#ifdef __SWITCH__
+    // Nintendo Switch: beside the .nro, on the SD card (SDL's Unix pref path needs $HOME)
+    const std::string dir = "sdmc:/switch/daytona/" + app + "/";
+    SDL_CreateDirectory(dir.c_str());
+    return dir;
+#endif
     char *base = SDL_GetPrefPath("daytona-recomp", app.c_str());
     std::string p = base ? std::string(base) : std::string();
     SDL_free(base);

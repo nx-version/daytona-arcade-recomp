@@ -35,7 +35,7 @@ std::string mode_label(const SDL_DisplayMode &m) {
 const char *set_label(const std::string &set) { return set == "daytona" ? "Revision A (1994)" : "Deluxe '93"; }
 
 std::string game_for_set(const std::string &set) {
-#if defined(M2_MOBILE) || defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+#if defined(M2_MOBILE) || defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS) || defined(__SWITCH__)
     (void)set;
     return ""; // one set per app
 #else
@@ -126,7 +126,7 @@ void Launcher::check_rom() {
                 other_rom_ = ec ? selected.path() : abs.lexically_normal().string();
                 const std::string what = std::string("This is the ") + set_label(other_set_) + " set (" + other_set_ + ")";
                 rom_message_ = !other_game_.empty() ? what + ": Start opens that game."
-#if defined(M2_MOBILE) || defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+#if defined(M2_MOBILE) || defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS) || defined(__SWITCH__)
                                                     : what + ", which this app does not play.";
 #else
                                                     : what + ", which isn't built yet: put it in roms/ as " + other_set_ +
@@ -302,8 +302,12 @@ Launcher::Result Launcher::draw(bool game_running, const Devices &devices) {
                 cfg_.save();
                 check_rom();
             }
+#ifdef __SWITCH__
+            // No file picker: the archive's path on the SD card (sdmc:/switch/daytona/ by default)
+#else
             ImGui::SameLine();
             if (ImGui::Button("Browse...", ImVec2(90, 0)) && !dialog_pending_) browse();
+#endif
             ImGui::SameLine();
             if (ImGui::Button("Check", ImVec2(90, 0))) {
                 cfg_.rom_path = path_buf_;
