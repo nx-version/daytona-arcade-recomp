@@ -616,11 +616,27 @@ int main(int argc, char **argv) {
                 if (n) perf_worst = std::max(perf_worst, spent / n);
                 if (t - perf_t0 >= 1000000000ull) {
                     const double secs = double(t - perf_t0) / 1e9;
+                    u32 cpu_hz = 0, gpu_hz = 0, mem_hz = 0; // the clocks now (sys-clk and the dock change them)
+                    if (R_SUCCEEDED(clkrstInitialize())) {
+                        const auto rate = [](PcvModuleId id) {
+                            ClkrstSession s;
+                            u32 hz = 0;
+                            if (R_SUCCEEDED(clkrstOpenSession(&s, id, 3))) clkrstGetClockRate(&s, &hz), clkrstCloseSession(&s);
+                            return hz;
+                        };
+                        cpu_hz = rate(PcvModuleId_CpuBus), gpu_hz = rate(PcvModuleId_GPU), mem_hz = rate(PcvModuleId_EMC);
+                        clkrstExit();
+                    }
                     std::snprintf(perf_overlay, sizeof perf_overlay,
-                        "%.1f fps  game %.2f ms (worst %.2f)  %.1f loops/s (longest %.1f ms)  %s",
+                        "%.1f fps  game %.2f ms (worst %.2f)  %.1f loops/s (longest %.1f ms)\n%s  CPU %u MHz  GPU %u MHz  MEM %u MHz",
                         perf_n / secs, perf_n ? perf_game_ns / 1e6 / perf_n : 0.0, perf_worst / 1e6, perf_loops / secs,
-                        perf_loop_worst / 1e6, appletGetOperationMode() == AppletOperationMode_Console ? "docked" : "handheld");
-                    if (++perf_windows % 5 == 0) std::printf("daytona: perf %s\n", perf_overlay);
+                        perf_loop_worst / 1e6, appletGetOperationMode() == AppletOperationMode_Console ? "docked" : "handheld",
+                        cpu_hz / 1000000, gpu_hz / 1000000, mem_hz / 1000000);
+                    if (++perf_windows % 5 == 0) {
+                        std::string line = perf_overlay;
+                        std::replace(line.begin(), line.end(), '\n', ' ');
+                        std::printf("daytona: perf %s\n", line.c_str());
+                    }
                     perf_t0 = t, perf_game_ns = perf_n = perf_worst = perf_loops = perf_loop_worst = 0;
                 }
             }
