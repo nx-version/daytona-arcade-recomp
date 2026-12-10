@@ -198,7 +198,8 @@ void open_log() {
 }
 
 #ifdef __SWITCH__
-static char perf_overlay[160]; // the last second's speed, drawn over the game
+static char perf_overlay[256]; // the last second's speed, drawn over the game
+static uint64_t perf_parts[4]; // this second's ns in the i960 and TGP, geometry, video, sound (rt::FrameProfile)
 #endif
 
 int main(int argc, char **argv) {
@@ -377,6 +378,9 @@ int main(int argc, char **argv) {
                 if (!have_audio) std::fprintf(stderr, "daytona: reference audio unavailable (%s)\n", SDL_GetError());
             }
             game = std::make_unique<rt::GameLoop>(std::move(images), !native_active);
+#ifdef __SWITCH__
+            game->set_profile_clock([]() -> uint64_t { return SDL_GetTicksNS(); }); // the speed line's parts
+#endif
             std::printf("daytona: audio backend %s\n", native_active
                 ? "native (experimental, 48000 Hz device clock; no reference sound board)" : "reference");
             load_file(eeprom_path, game->board().io().eeprom);
@@ -586,6 +590,10 @@ int main(int argc, char **argv) {
                 if (cfg.hold_test != test_hold.armed()) cfg.hold_test ? test_hold.arm() : test_hold.cancel();
                 if (test_hold.apply(game->frames(), inputs.in0)) cfg.hold_test = false; // held: the box clears
                 game->run_frame(inputs);
+#ifdef __SWITCH__
+                { const rt::FrameProfile &fp = game->last_profile();
+                  perf_parts[0] += fp.core(), perf_parts[1] += fp.geometry, perf_parts[2] += fp.video, perf_parts[3] += fp.sound; }
+#endif
 #ifdef M2_MOBILE
                 touch.consumed();
                 cfg.controls.touch = touch.values;
@@ -628,10 +636,16 @@ int main(int argc, char **argv) {
                         clkrstExit();
                     }
                     std::snprintf(perf_overlay, sizeof perf_overlay,
-                        "%.1f fps  game %.2f ms (worst %.2f)  %.1f loops/s (longest %.1f ms)\n%s  CPU %u MHz  GPU %u MHz  MEM %u MHz",
+                        "%.1f fps  game %.2f ms (worst %.2f)  %.1f loops/s (longest %.1f ms)\n"
+                        "per frame: cpu+tgp %.2f  geometry %.2f  video %.2f  sound %.2f ms\n"
+                        "%s  CPU %u MHz  GPU %u MHz  MEM %u MHz",
                         perf_n / secs, perf_n ? perf_game_ns / 1e6 / perf_n : 0.0, perf_worst / 1e6, perf_loops / secs,
-                        perf_loop_worst / 1e6, appletGetOperationMode() == AppletOperationMode_Console ? "docked" : "handheld",
+                        perf_loop_worst / 1e6,
+                        perf_n ? perf_parts[0] / 1e6 / perf_n : 0.0, perf_n ? perf_parts[1] / 1e6 / perf_n : 0.0,
+                        perf_n ? perf_parts[2] / 1e6 / perf_n : 0.0, perf_n ? perf_parts[3] / 1e6 / perf_n : 0.0,
+                        appletGetOperationMode() == AppletOperationMode_Console ? "docked" : "handheld",
                         cpu_hz / 1000000, gpu_hz / 1000000, mem_hz / 1000000);
+                    perf_parts[0] = perf_parts[1] = perf_parts[2] = perf_parts[3] = 0;
                     if (++perf_windows % 5 == 0) {
                         std::string line = perf_overlay;
                         std::replace(line.begin(), line.end(), '\n', ' ');
