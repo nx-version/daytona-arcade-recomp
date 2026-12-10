@@ -103,6 +103,19 @@ add_custom_command(OUTPUT "${DKSH_DIR}/imgui_dksh.h"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/dksh_header.py" "${CMAKE_CURRENT_SOURCE_DIR}/imgui/shader.vert"
             "${CMAKE_CURRENT_SOURCE_DIR}/imgui/shader.frag"
     COMMENT "Compiling Dear ImGui's shaders for deko3d (uam)" VERBATIM)
+# The hardware renderer's shaders (src/app/gpu/m2.hlsl, ported to GLSL in platform/switch/gpu) for deko3d.
+set(M2_GLSL "${CMAKE_CURRENT_SOURCE_DIR}/gpu")
+add_custom_command(OUTPUT "${DKSH_DIR}/m2_dksh.h"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/dksh_header.py" "${DAYTONA_UAM}"
+            "${DKSH_DIR}/m2_dksh.h" "${DKSH_DIR}/work"
+            "dksh_vs_poly=vert:${M2_GLSL}/vs_poly.vert" "dksh_ps_poly=frag:${M2_GLSL}/ps_poly.frag"
+            "dksh_vs_quad=vert:${M2_GLSL}/vs_quad.vert" "dksh_ps_quad=frag:${M2_GLSL}/ps_quad.frag"
+            "dksh_ps_tiles_back=frag:${M2_GLSL}/tiles_common.glsl+${M2_GLSL}/ps_tiles_back.glsl"
+            "dksh_ps_tiles_front=frag:${M2_GLSL}/tiles_common.glsl+${M2_GLSL}/ps_tiles_front.glsl"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/dksh_header.py" "${M2_GLSL}/vs_poly.vert" "${M2_GLSL}/ps_poly.frag"
+            "${M2_GLSL}/vs_quad.vert" "${M2_GLSL}/ps_quad.frag" "${M2_GLSL}/tiles_common.glsl"
+            "${M2_GLSL}/ps_tiles_back.glsl" "${M2_GLSL}/ps_tiles_front.glsl"
+    COMMENT "Compiling the hardware renderer's shaders for deko3d (uam)" VERBATIM)
 # ImGui's SDL_GPU backend picks its shaders by the driver's name: add deko3d's, in a copy of
 # the pinned backend (extern/ is fetched, never edited).
 set(SDLGPU3_SRC "${IMGUI_DIR}/backends/imgui_impl_sdlgpu3.cpp")
@@ -145,7 +158,8 @@ set(APP_DIR "${DAYTONA_ROOT}/src/app")
 add_executable(daytona_switch
     "${APP_DIR}/main.cpp" "${APP_DIR}/launcher.cpp" "${APP_DIR}/config.cpp" "${APP_DIR}/controls.cpp"
     "${APP_DIR}/ffb.cpp" "${APP_DIR}/link_socket.cpp" "${APP_DIR}/pacing.cpp" "${APP_DIR}/gpu/gpu_renderer.cpp"
-    ${GEN_SOURCES})
+    "${DKSH_DIR}/m2_dksh.h" ${GEN_SOURCES})
+target_include_directories(daytona_switch PRIVATE "${DKSH_DIR}")
 target_link_libraries(daytona_switch PRIVATE runtime imgui ${SWITCH_SYSTEM_LIBS})
 target_link_options(daytona_switch PRIVATE -Wl,--gc-sections)
 set_target_properties(daytona_switch PROPERTIES OUTPUT_NAME daytona SUFFIX ".elf")

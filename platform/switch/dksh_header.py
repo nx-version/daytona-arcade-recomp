@@ -3,8 +3,10 @@
 
     dksh_header.py <uam> <output header> <work dir> <name>=<stage>:<source> ...
 
-<stage> is vert or frag. uam takes GLSL 4.60 with plain bindings: deko3d binds per stage, uniform
-buffer N = binding N and texture N = binding N, as SDL_GPU's slots (no `set = N`).
+<stage> is vert or frag; <source> may be several files joined by '+', compiled as one (the first
+has the #version). uam takes GLSL 4.60 with plain bindings: deko3d binds per stage, uniform
+buffer N = binding N, texture N = binding N and storage buffer N = binding N, as SDL_GPU's slots
+(no `set = N`).
 An unchanged header keeps its timestamp (nothing is rebuilt).
 """
 import os
@@ -21,6 +23,12 @@ def main():
         name, rest = spec.split("=", 1)
         stage, src = rest.split(":", 1)
         dksh = os.path.join(work, name + ".dksh")
+        if "+" in src:
+            joined = os.path.join(work, name + ".glsl")
+            text = "".join(open(f, encoding="utf-8").read() for f in src.split("+"))
+            with open(joined, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+            src = joined
         p = subprocess.run([uam, "-s", stage, "-o", dksh, src], capture_output=True, text=True)
         if p.returncode != 0:
             sys.stderr.write("uam failed for %s (%s):\n%s%s" % (name, src, p.stdout, p.stderr))

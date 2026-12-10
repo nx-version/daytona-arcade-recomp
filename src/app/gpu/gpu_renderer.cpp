@@ -1,6 +1,9 @@
 #include "app/gpu/gpu_renderer.h"
 
 #include "app/gpu/shaders_gen.h"
+#ifdef __SWITCH__
+#include "m2_dksh.h" // platform/switch/gpu: the same shaders in GLSL, as deko3d DKSH modules (uam)
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -33,6 +36,23 @@ SDL_GPUShader *GpuRenderer::shader(const unsigned char *spv, size_t spv_len, con
     si.num_samplers = Uint32(samplers);
     si.num_storage_buffers = Uint32(storage_buffers);
     const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(dev_);
+#ifdef __SWITCH__
+    if (formats & SDL_GPU_SHADERFORMAT_PRIVATE) { // deko3d: the DKSH module of the same name
+        static const struct { const char *name; const unsigned char *code; size_t size; } dksh[] = {
+            {"vs_poly", dksh_vs_poly, sizeof dksh_vs_poly}, {"ps_poly", dksh_ps_poly, sizeof dksh_ps_poly},
+            {"vs_quad", dksh_vs_quad, sizeof dksh_vs_quad}, {"ps_quad", dksh_ps_quad, sizeof dksh_ps_quad},
+            {"ps_tiles_back", dksh_ps_tiles_back, sizeof dksh_ps_tiles_back},
+            {"ps_tiles_front", dksh_ps_tiles_front, sizeof dksh_ps_tiles_front},
+        };
+        for (const auto &d : dksh)
+            if (!std::strcmp(d.name, dxil_entry)) si.format = SDL_GPU_SHADERFORMAT_PRIVATE, si.code = d.code, si.code_size = d.size;
+        if (!si.code) {
+            error_ = std::string("no deko3d shader ") + dxil_entry;
+            return nullptr;
+        }
+        si.entrypoint = "main";
+    } else
+#endif
     if (formats & SDL_GPU_SHADERFORMAT_SPIRV) {
         si.format = SDL_GPU_SHADERFORMAT_SPIRV, si.code = spv, si.code_size = spv_len, si.entrypoint = "main";
     } else if (formats & SDL_GPU_SHADERFORMAT_DXIL) {
