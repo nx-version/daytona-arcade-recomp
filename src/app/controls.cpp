@@ -181,7 +181,8 @@ void Controls::set_defaults() {
     b(Coin, SDL_SCANCODE_5, PadInput::Button, SDL_GAMEPAD_BUTTON_BACK);
     b(Start, SDL_SCANCODE_RETURN, PadInput::Button, SDL_GAMEPAD_BUTTON_START);
 #ifdef __SWITCH__
-    // No F2/F3 keys: the sticks' clicks (test mode: Service moves, Test chooses)
+    // No F2/F3 keys: the sticks' clicks (Revision A's test menu itself is worked with the view
+    // buttons and Start: Y green/up, A red/down, X yellow, B blue, + select)
     b(Test, SDL_SCANCODE_F2, PadInput::Button, SDL_GAMEPAD_BUTTON_LEFT_STICK);
     b(Service, SDL_SCANCODE_F3, PadInput::Button, SDL_GAMEPAD_BUTTON_RIGHT_STICK);
 #else
