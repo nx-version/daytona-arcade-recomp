@@ -93,6 +93,22 @@ and CABINET to UPLIGHT.
 
 ## Performance
 
-Measured on a real Switch (2026-12-10, docked, stock clocks): 57.5 frames/s,
-the arcade's 57.52, with about 7 ms of game work per frame on a single
-thread.
+Measured on a real Switch (2026-12-11, docked, stock clocks: CPU 1020 MHz,
+GPU 768 MHz, memory 1600 MHz) in the attract demo, with the software renderer:
+about 19 frames/s (the arcade runs at 57.52). A frame takes about 52 ms, and
+almost all of it is the 3D drawing:
+
+| Part | ms per frame |
+|---|---|
+| i960 and TGP | 2.4 |
+| geometry | 1.1 |
+| video (software 3D drawing) | 46–49 |
+| sound | 1.5 |
+
+Screens without 3D (the boot checks and the test menu) run at full speed, at
+about 7 ms per frame. Full speed in the races needs the hardware renderer,
+which needs fragment storage buffers in SDL3's deko3d driver.
+
+During the game a line in the top-left corner shows the last second's speed,
+the parts of a frame, the dock state and the clocks; nxlink's log gets the
+same line every 5 seconds.
