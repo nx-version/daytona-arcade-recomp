@@ -114,15 +114,19 @@ GPU 768 MHz, memory 1600 MHz) in the attract demo, CPU time per frame:
 The GPU's time per frame (the deko3d driver's `DK3D_STATS=1`, passed through
 nxlink as `-- --env DK3D_STATS=1`), docked, in the attract demo:
 
-| Super sampling | 3D target | GPU busy per frame | frames/s |
-|---|---|---|---|
-| Off | 896 x 384 | 1.4–3.8 ms (8–22%) | 57–58 |
-| 2x | 1792 x 768 | 9.1–10.6 ms (55–64%) | 57–58 |
+| Mode (GPU clock) | Super sampling | 3D target | GPU busy per frame | Pictures shown |
+|---|---|---|---|---|
+| Docked (768 MHz) | Off | 896 x 384 | 1.4–3.8 ms (8–22%) | every frame |
+| Docked (768 MHz) | 2x | 1792 x 768 | 9.1–10.6 ms (55–64%) | every frame |
+| Handheld (307 MHz) | Off | 896 x 384 | 2.8–8.9 ms (17–53%) | every frame |
+| Handheld (307 MHz) | 2x | 1792 x 768 | 23–30 ms (100%) | about 33–43 a second |
 
-2x keeps full speed docked, with the longest frame's GPU work at 12.8 ms of
-the 17.4 ms a frame has. 3x and 4x (2.25 and 4 times the pixels of 2x) and
-handheld mode (a lower GPU clock) were not measured; they are not expected to
-keep full speed with 2x's figures.
+The game itself runs at 57–58 frames/s in all four (the CPU stays at
+1020 MHz). Off, the default, keeps every picture in both modes (the longest
+handheld frame's GPU work was 10.1 ms of 17.4). 2x is for docked play only: in
+handheld mode the GPU cannot finish a picture every frame, and the speed
+line's frames/s (the game's frames) does not show it. 3x and 4x were not
+measured.
 
 During the game a line in the top-left corner shows the last second's speed,
 the parts of a frame, the dock state and the clocks; nxlink's log gets the
