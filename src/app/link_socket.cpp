@@ -86,7 +86,11 @@ TcpLink::TcpLink(uint16_t listen_port, const std::string &next) {
         return;
     }
     // Listen on every interface (IPv6 with IPv4 mapped where available).
+#ifdef __SWITCH__
+    native_socket s = native_socket(-1); // libnx's sockets: IPv4 only
+#else
     native_socket s = ::socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
+#endif
     bool v6 = true;
     if (s == native_socket(-1) || static_cast<long long>(s) < 0) {
         s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -95,6 +99,9 @@ TcpLink::TcpLink(uint16_t listen_port, const std::string &next) {
     int one = 1, zero = 0;
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char *>(&one), sizeof one);
     int bound;
+#ifdef __SWITCH__
+    if (false) {
+#else
     if (v6) {
         setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<const char *>(&zero), sizeof zero);
         sockaddr_in6 a{};
@@ -102,6 +109,7 @@ TcpLink::TcpLink(uint16_t listen_port, const std::string &next) {
         a.sin6_addr = in6addr_any;
         a.sin6_port = htons(listen_port);
         bound = ::bind(s, reinterpret_cast<sockaddr *>(&a), sizeof a);
+#endif
     } else {
         sockaddr_in a{};
         a.sin_family = AF_INET;
