@@ -12,22 +12,27 @@ driver: `platform/switch/imgui/shader.vert|frag` are compiled with devkitPro's
 `uam` at configure time (`dksh_header.py`), and a patched copy of
 `imgui_impl_sdlgpu3.cpp` that uses them is generated in the build directory.
 
-The hardware renderer does not start on the Switch (its shaders are
-SPIR-V/DXIL/MSL only, and the deko3d driver has no storage buffers), so the
-game runs on the software (CPU) renderer. The runtime fast paths
+The 3D is drawn by the hardware (GPU) renderer, the default on the Switch:
+the software (CPU) renderer is too slow there (below). Its shaders,
+`src/app/gpu/m2.hlsl`, are ported by hand to GLSL in `platform/switch/gpu`
+(keep the two in step) and compiled to DKSH with `uam` at build time. They
+read the texture RAM, luma RAM, colour table and tilemap data from fragment
+storage buffers, which the deko3d driver must support (storage buffer slot N
+is GLSL `binding = N`). The runtime fast paths
 (`M2_FAST_BUS/TGP/CPU/GEO`) and `M2_FAST_GEN` are on by default
 (`-DDAYTONA_SWITCH_FAST_PATHS=OFF` turns them off).
 
 Switch-only changes in `src/app` are under `#ifdef __SWITCH__`: `main.cpp`,
-`launcher.cpp`, `config.cpp`, `controls.cpp`, `gpu_device.h` and
-`link_socket.cpp`. Other platforms build as before.
+`launcher.cpp`, `config.cpp`, `config.h`, `controls.cpp`, `gpu_device.h`,
+`gpu/gpu_renderer.cpp` and `link_socket.cpp`. Other platforms build as before.
 
 ## Requirements
 
 - devkitPro with devkitA64, libnx, deko3d and the tools `uam`, `nacptool`
   and `elf2nro`.
-- SDL3 with the Switch backend and the deko3d GPU driver, installed for the
-  devkitA64 toolchain.
+- SDL3 with the Switch backend and the deko3d GPU driver with read-only
+  storage buffers in the fragment stage, installed for the devkitA64
+  toolchain.
 - Python 3 and a host C++ compiler for the recompilation step.
 - Your own ROM set: `daytona` (Revision A) or `daytona93`, as a `.zip`.
 
@@ -87,27 +92,26 @@ and CABINET to UPLIGHT.
   attract mode and a race (coin, start, circuit select, accelerator).
   Steering and sound were not checked yet. `daytona93` is untested.
 - ROM sets must be `.zip`; 7z sets are not supported on the Switch.
-- Software renderer only (see above).
+- The hardware renderer is not pixel-exact (as on the desktop). Its picture
+  was compared with the software renderer's by eye only.
 - Link play listens on IPv4 only (libnx has no IPv6) and is untested.
 - The launcher has no file picker; keep the ROM set at the default path.
 
 ## Performance
 
 Measured on a real Switch (2026-12-11, docked, stock clocks: CPU 1020 MHz,
-GPU 768 MHz, memory 1600 MHz) in the attract demo, with the software renderer:
-about 19 frames/s (the arcade runs at 57.52). A frame takes about 52 ms, and
-almost all of it is the 3D drawing:
+GPU 768 MHz, memory 1600 MHz) in the attract demo, CPU time per frame:
 
-| Part | ms per frame |
-|---|---|
-| i960 and TGP | 2.4 |
-| geometry | 1.1 |
-| video (software 3D drawing) | 46–49 |
-| sound | 1.5 |
+| Part | Hardware renderer (default) | Software renderer |
+|---|---|---|
+| i960 and TGP | 2.5 ms | 2.4 ms |
+| geometry | 0.8–1.5 ms | 1.1 ms |
+| video | 0.2 ms | 46–49 ms (the 3D drawing) |
+| sound | 1.1–1.8 ms | 1.5 ms |
+| whole frame | 4.7–6.1 ms | about 52 ms |
+| frames/s | 57–58 (full speed, the arcade's 57.52) | about 19 |
 
-Screens without 3D (the boot checks and the test menu) run at full speed, at
-about 7 ms per frame. Full speed in the races needs the hardware renderer,
-which needs fragment storage buffers in SDL3's deko3d driver.
+Supersampling (the launcher's hardware renderer option) was not measured yet.
 
 During the game a line in the top-left corner shows the last second's speed,
 the parts of a frame, the dock state and the clocks; nxlink's log gets the
