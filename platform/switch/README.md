@@ -70,12 +70,12 @@ to the host.
 | Action | Button |
 |---|---|
 | Open the launcher in game | `-` and `+` together |
-| Launcher | D-pad to move, A to activate (touch screen also works) |
+| Launcher | D-pad to move, A to activate (the touch screen is untested) |
 | Test | Left stick click (L3) |
 | Service | Right stick click (R3) |
 
-In Revision A's test mode: Y = GREEN (cursor up), B or A = RED (cursor down;
-not yet confirmed which), X = YELLOW (mode up), `+` = START (select).
+In Revision A's test mode: Y = GREEN (cursor up), A = RED (cursor down),
+X = YELLOW (mode up), B = BLUE (mode down), `+` = START (select).
 
 Revision A's factory setting is a linked twin cabinet and stops at
 "NETWORK CHECKING". Once, in test mode, set GAME SYSTEM > LINK ID to SINGLE
@@ -83,8 +83,9 @@ and CABINET to UPLIGHT.
 
 ## Status and limitations
 
-- Tested on a real Switch with Revision A (`daytona`). `daytona93` is
-  untested.
+- Tested on a real Switch with Revision A (`daytona`): launcher, test mode,
+  attract mode and a race (coin, start, circuit select, accelerator).
+  Steering and sound were not checked yet. `daytona93` is untested.
 - ROM sets must be `.zip`; 7z sets are not supported on the Switch.
 - Software renderer only (see above).
 - Link play listens on IPv4 only (libnx has no IPv6) and is untested.
