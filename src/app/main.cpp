@@ -197,6 +197,10 @@ void open_log() {
 #endif
 }
 
+#ifdef __SWITCH__
+static char perf_overlay[160]; // the last second's speed, drawn over the game
+#endif
+
 int main(int argc, char **argv) {
     for (int i = 1; i + 1 < argc; i++) // before anything reads or writes the data folder
         if (!std::strcmp(argv[i], "--profile")) app::Config::profile = argv[i + 1];
@@ -600,17 +604,24 @@ int main(int argc, char **argv) {
                 if (max_frames && game->frames() >= max_frames) running = false;
             }
 #ifdef __SWITCH__
-            { // every 5 s: the game's frames per second and the time its frames took (nxlink's log)
-                static uint64_t perf_t0 = 0, perf_game_ns = 0, perf_n = 0, perf_worst = 0, perf_loops = 0;
+            { // every second: the game's frames per second and the time its frames took, on screen; every 5 s in nxlink's log
+                static uint64_t perf_t0 = 0, perf_game_ns = 0, perf_n = 0, perf_worst = 0, perf_loops = 0, perf_loop_t = 0,
+                                perf_loop_worst = 0;
+                static int perf_windows = 0;
                 const uint64_t t = SDL_GetTicksNS(), spent = t - perf_start, n = game->frames() - perf_frames_before;
                 if (!perf_t0) perf_t0 = t;
+                if (perf_loop_t) perf_loop_worst = std::max(perf_loop_worst, t - perf_loop_t);
+                perf_loop_t = t;
                 perf_game_ns += spent, perf_n += n, ++perf_loops;
                 if (n) perf_worst = std::max(perf_worst, spent / n);
-                if (t - perf_t0 >= 5000000000ull) {
+                if (t - perf_t0 >= 1000000000ull) {
                     const double secs = double(t - perf_t0) / 1e9;
-                    std::printf("daytona: perf %.2f frames/s, game %.2f ms/frame (worst %.2f), %.1f loops/s\n",
-                        perf_n / secs, perf_n ? perf_game_ns / 1e6 / perf_n : 0.0, perf_worst / 1e6, perf_loops / secs);
-                    perf_t0 = t, perf_game_ns = perf_n = perf_worst = perf_loops = 0;
+                    std::snprintf(perf_overlay, sizeof perf_overlay,
+                        "%.1f fps  game %.2f ms (worst %.2f)  %.1f loops/s (longest %.1f ms)  %s",
+                        perf_n / secs, perf_n ? perf_game_ns / 1e6 / perf_n : 0.0, perf_worst / 1e6, perf_loops / secs,
+                        perf_loop_worst / 1e6, appletGetOperationMode() == AppletOperationMode_Console ? "docked" : "handheld");
+                    if (++perf_windows % 5 == 0) std::printf("daytona: perf %s\n", perf_overlay);
+                    perf_t0 = t, perf_game_ns = perf_n = perf_worst = perf_loops = perf_loop_worst = 0;
                 }
             }
 #endif
@@ -694,7 +705,7 @@ int main(int argc, char **argv) {
 
         ImDrawData *draw = nullptr;
         if (in_launcher
-#ifdef M2_MOBILE
+#if defined(M2_MOBILE) || defined(__SWITCH__)
             || game != nullptr
 #endif
         ) {
@@ -713,6 +724,14 @@ int main(int argc, char **argv) {
             }
 #ifdef M2_MOBILE
             else app::draw_touch_controls(touch);
+#endif
+#ifdef __SWITCH__
+            else if (perf_overlay[0]) { // the speed, top left
+                ImDrawList *dl = ImGui::GetForegroundDrawList();
+                const ImVec2 at(12, 10), size = ImGui::CalcTextSize(perf_overlay);
+                dl->AddRectFilled(ImVec2(at.x - 6, at.y - 4), ImVec2(at.x + size.x + 6, at.y + size.y + 4), IM_COL32(0, 0, 0, 170));
+                dl->AddText(at, IM_COL32(255, 255, 0, 255), perf_overlay);
+            }
 #endif
             sync_native_audio();
             ImGui::Render();
