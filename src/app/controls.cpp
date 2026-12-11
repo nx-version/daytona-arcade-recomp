@@ -185,6 +185,9 @@ void Controls::set_defaults() {
     // buttons and Start: Y green/up, A red/down, X yellow, B blue, + select)
     b(Test, SDL_SCANCODE_F2, PadInput::Button, SDL_GAMEPAD_BUTTON_LEFT_STICK);
     b(Service, SDL_SCANCODE_F3, PadInput::Button, SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+    // A pad is the only controller: it steers as the arcade wheel feels, and picks in the menus
+    gamepad_fix = true;
+    gamepad_menu = true;
 #else
     b(Test, SDL_SCANCODE_F2, PadInput::None, 0);
     b(Service, SDL_SCANCODE_F3, PadInput::None, 0);

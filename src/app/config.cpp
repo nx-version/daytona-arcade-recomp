@@ -37,15 +37,26 @@ void Config::load() {
 
 void Config::read(std::istream &f) {
     std::string line;
+#ifdef __SWITCH__
+    bool any = false;
+    switch_settings = 0;
+#endif
     while (std::getline(f, line)) {
         const auto eq = line.find('=');
         if (line.empty() || line[0] == '#' || eq == std::string::npos) continue;
         const std::string k = line.substr(0, eq), v = line.substr(eq + 1);
+#ifdef __SWITCH__
+        any = true;
+#endif
         if (k == "rom") rom_path = v;
         else if (k == "gpu") gpu = v;
         else if (k == "renderer") renderer = v == "hardware" ? v : "software";
         else if (k == "fullscreen") fullscreen = v == "1";
         else if (k == "skip_launcher") skip_launcher = v == "1";
+        else if (k == "speed_line") speed_line = v == "1";
+#ifdef __SWITCH__
+        else if (k == "switch_settings") switch_settings = std::atoi(v.c_str());
+#endif
         else if (k == "aspect") aspect = v;
         else if (k == "hud_edges") hud_edges = v == "1";
         else if (k == "stretch_backdrop") stretch_backdrop = v == "1";
@@ -99,6 +110,14 @@ void Config::read(std::istream &f) {
                 else if (k == base + ".joy") controls.bind[a].joy = JoyInput::parse(v);
             }
     }
+#ifdef __SWITCH__
+    if (any && switch_settings < 1) { // saved by the launcher before the Switch's settings screen
+        controls.gamepad_fix = true;
+        controls.gamepad_menu = true;
+    }
+    switch_settings = kSwitchSettings;
+    draw_mode = 0; // no frame skipping on the Switch: it draws every frame at full speed
+#endif
 }
 
 void Config::save() const {
@@ -113,6 +132,10 @@ void Config::write(std::ostream &f) const {
     f << "renderer=" << renderer << "\n";
     f << "fullscreen=" << (fullscreen ? 1 : 0) << "\n";
     f << "skip_launcher=" << (skip_launcher ? 1 : 0) << "\n";
+    f << "speed_line=" << (speed_line ? 1 : 0) << "\n";
+#ifdef __SWITCH__
+    f << "switch_settings=" << kSwitchSettings << "\n";
+#endif
     f << "aspect=" << aspect << "\n";
     f << "hud_edges=" << (hud_edges ? 1 : 0) << "\n";
     f << "stretch_backdrop=" << (stretch_backdrop ? 1 : 0) << "\n";

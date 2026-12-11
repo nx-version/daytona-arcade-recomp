@@ -254,6 +254,7 @@ bool Launcher::handle_event(const SDL_Event &e) {
     return e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_GAMEPAD_BUTTON_UP || e.type == SDL_EVENT_JOYSTICK_BUTTON_UP;
 }
 
+#ifndef __SWITCH__ // the Switch draws its own settings screen: launcher_switch.cpp
 Launcher::Result Launcher::draw(bool game_running, const Devices &devices) {
     SDL_Gamepad *pad = devices.pad;
     {
@@ -728,5 +729,6 @@ Launcher::Result Launcher::draw(bool game_running, const Devices &devices) {
     ImGui::End();
     return result;
 }
+#endif // !__SWITCH__
 
 } // namespace app

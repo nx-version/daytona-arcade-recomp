@@ -156,7 +156,7 @@ list(APPEND GEN_SOURCES "${DAYTONA_GEN_ROOT}/${DAYTONA_SWITCH_ROMSET}_tgp/tgp_ge
 set_source_files_properties(${GEN_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wno-unused-label")
 set(APP_DIR "${DAYTONA_ROOT}/src/app")
 add_executable(daytona_switch
-    "${APP_DIR}/main.cpp" "${APP_DIR}/launcher.cpp" "${APP_DIR}/config.cpp" "${APP_DIR}/controls.cpp"
+    "${APP_DIR}/main.cpp" "${APP_DIR}/launcher.cpp" "${APP_DIR}/launcher_switch.cpp" "${APP_DIR}/config.cpp" "${APP_DIR}/controls.cpp"
     "${APP_DIR}/ffb.cpp" "${APP_DIR}/link_socket.cpp" "${APP_DIR}/pacing.cpp" "${APP_DIR}/gpu/gpu_renderer.cpp"
     "${DKSH_DIR}/m2_dksh.h" ${GEN_SOURCES})
 target_include_directories(daytona_switch PRIVATE "${DKSH_DIR}")

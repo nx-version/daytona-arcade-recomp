@@ -35,7 +35,9 @@ class Launcher {
 public:
     Launcher(Config &cfg, SDL_Window *window);
 
-    enum Result { Stay, StartGame, Resume, Reset, Quit, OtherGame }; // OtherGame: start the other set's game
+    // OtherGame: start the other set's game. ClearSaved: stop the game without saving and delete the
+    // board's saved data (backup RAM: records, credits, settings made in the test menu).
+    enum Result { Stay, StartGame, Resume, Reset, Quit, OtherGame, ClearSaved };
     // Returns true if the event was consumed (binding capture).
     bool handle_event(const SDL_Event &e);
     // Draw the interface (between ImGui::NewFrame and ImGui::Render).
@@ -82,6 +84,13 @@ private:
     SDL_JoystickID joy_id_ = 0;
     int joy_axis_ = 0, joy_from_ = 0, joy_extreme_ = 0;
     void start_capture(int action, CaptureKind kind, const Devices &devices);
+
+#ifdef __SWITCH__
+    // The Switch's settings screen (launcher_switch.cpp): pages of large rows, worked with the pad
+    // or the touch screen.
+    struct Ui;
+    Ui *ui_ = nullptr;
+#endif
 };
 
 } // namespace app

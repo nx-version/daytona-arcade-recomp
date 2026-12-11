@@ -199,6 +199,38 @@ void open_log() {
 
 #ifdef __SWITCH__
 static char perf_overlay[256]; // the last second's speed, drawn over the game
+
+#ifdef __SWITCH__
+// - and + together open the launcher; on their own they are Coin and Start. Both reach the game
+// 8 frames (0.14 s) late, so a press that becomes the pair never reaches it: opening the menu
+// inserts no coin and presses no Start. The pair opens the launcher before the game sees a frame
+// with both, so what is still on its way is dropped when the launcher closes; and the buttons held
+// as it closes (B to resume, A to start) reach the game only once let go. (in0 is active low:
+// Coin 0x01, Start 0x10, View 1-3 0x20-0x80; in1: View 4 0x01.)
+static void hold_back_menu_pair(rt::Inputs &in, SDL_Gamepad *pad, bool left_launcher) {
+    static uint8_t late[8];
+    static int at = 0;
+    static bool pair = false, held_over = false;
+    auto down = [pad](SDL_GamepadButton b) { return pad && SDL_GetGamepadButton(pad, b); };
+    const bool back = down(SDL_GAMEPAD_BUTTON_BACK), start = down(SDL_GAMEPAD_BUTTON_START);
+    if (left_launcher) std::fill(std::begin(late), std::end(late), uint8_t(0)), held_over = true;
+    if (held_over)
+        held_over = back || start || down(SDL_GAMEPAD_BUTTON_SOUTH) || down(SDL_GAMEPAD_BUTTON_EAST) ||
+                    down(SDL_GAMEPAD_BUTTON_WEST) || down(SDL_GAMEPAD_BUTTON_NORTH);
+    if (back && start) pair = true;
+    else if (!back && !start) pair = false; // held until both are let go
+    if (pair) std::fill(std::begin(late), std::end(late), uint8_t(0));
+    const uint8_t pressed = pair || held_over ? 0 : uint8_t(~in.in0 & 0x11), out = late[at];
+    late[at] = pressed;
+    at = (at + 1) % 8;
+    in.in0 = uint8_t((in.in0 | 0x11) & ~out);
+    if (held_over) in.in0 |= 0xe0, in.in1 |= 0x01; // the view buttons
+}
+
+// In handheld mode a MENU button, top right, opens the launcher by touch.
+static bool menu_button_shown() { return appletGetOperationMode() == AppletOperationMode_Handheld; }
+static bool in_menu_button(float x, float y) { return x >= 1280 - 150 && y <= 72; } // window pixels (1280x720)
+#endif
 static uint64_t perf_parts[4]; // this second's ns in the i960 and TGP, geometry, video, sound (rt::FrameProfile)
 #endif
 
@@ -302,6 +334,15 @@ int main(int argc, char **argv) {
     ImGui::GetStyle().FontSizeBase = 22.0f;
     ImGui::GetStyle().ScaleAllSizes(1.6f);
     ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    { // the system's own font (the HOME menu's), not the built-in pixel font; pl stays open: the atlas reads its memory
+        PlFontData font;
+        if (R_SUCCEEDED(plInitialize(PlServiceType_User)) &&
+            R_SUCCEEDED(plGetSharedFontByType(&font, PlSharedFontType_Standard))) {
+            ImFontConfig fc;
+            fc.FontDataOwnedByAtlas = false;
+            ImGui::GetIO().Fonts->AddFontFromMemoryTTF(font.address, int(font.size), 22.0f, &fc);
+        }
+    }
 #elif defined(SDL_PLATFORM_IOS)
     // UIKit reports logical points; the SDL backend handles Retina framebuffer
     // scaling. Applying the display scale here again makes controls oversized.
@@ -408,6 +449,12 @@ int main(int argc, char **argv) {
     };
 
     bool in_launcher = true, running = true, have_frame = false, new_frame = false;
+#ifdef __SWITCH__
+    bool swallow_touch = false; // the touch that opened the launcher (MENU) is not a tap in it
+    bool left_launcher = false;  // the launcher was open: the next game frame is the first after it
+    const rt::GameLoop *hinted = nullptr; // the game the "- and + for the menu" hint was shown for
+    uint64_t hint_until = 0;
+#endif
     bool hand_over = false; // the archive is the other ROM set: its game starts once this one has shut down
     bool hand_over_start = false; // ... and goes straight into the race (Start pressed, or --autostart given)
     bool cursor_hidden = false; // the launcher's "Hide mouse cursor in game", in effect now
@@ -500,6 +547,20 @@ int main(int argc, char **argv) {
                 SDL_SetWindowFullscreen(window, cfg.fullscreen);
                 cfg.save();
             }
+#ifdef __SWITCH__
+            if (!in_launcher && game && e.type == SDL_EVENT_FINGER_DOWN && menu_button_shown() &&
+                in_menu_button(e.tfinger.x * 1280, e.tfinger.y * 720)) {
+                in_launcher = swallow_touch = true;
+                continue;
+            }
+            if (in_launcher && swallow_touch &&
+                (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+                 e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_FINGER_DOWN || e.type == SDL_EVENT_FINGER_UP ||
+                 e.type == SDL_EVENT_FINGER_MOTION)) {
+                if (e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_MOUSE_BUTTON_UP) swallow_touch = false;
+                continue;
+            }
+#endif
             if (in_launcher) {
                 if (!launcher.handle_event(e)) ImGui_ImplSDL3_ProcessEvent(&e);
             } else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_ESCAPE) {
@@ -515,6 +576,9 @@ int main(int argc, char **argv) {
 #endif
         }
 
+#ifdef __SWITCH__
+        if (in_launcher) left_launcher = true;
+#endif
 #ifdef M2_MOBILE
         if (in_launcher) touch.clear();
         cfg.controls.touch = touch.values;
@@ -591,6 +655,9 @@ int main(int argc, char **argv) {
                     cfg.controls.speed = kmh / 215.f;
                 }
                 rt::Inputs inputs = cfg.controls.sample(SDL_GetKeyboardState(nullptr), devices);
+#ifdef __SWITCH__
+                hold_back_menu_pair(inputs, devices.pad, std::exchange(left_launcher, false));
+#endif
                 if (cfg.hold_test != test_hold.armed()) cfg.hold_test ? test_hold.arm() : test_hold.cancel();
                 if (test_hold.apply(game->frames(), inputs.in0)) cfg.hold_test = false; // held: the box clears
                 game->run_frame(inputs);
@@ -754,17 +821,43 @@ int main(int argc, char **argv) {
             case app::Launcher::Resume: in_launcher = false; break;
             case app::Launcher::Quit: running = false; break;
             case app::Launcher::OtherGame: hand_over = hand_over_start = true, running = false; break;
+            case app::Launcher::ClearSaved: // stop the game without saving, then delete the board's saved data
+                native_audio.close();
+                audio.close();
+                game.reset();
+                link.reset();
+                have_audio = have_frame = false;
+                std::remove(backup_path.c_str());
+                break;
             default: break;
             }
 #ifdef M2_MOBILE
             else app::draw_touch_controls(touch);
 #endif
 #ifdef __SWITCH__
-            else if (perf_overlay[0]) { // the speed, top left
+            else {
                 ImDrawList *dl = ImGui::GetForegroundDrawList();
-                const ImVec2 at(12, 10), size = ImGui::CalcTextSize(perf_overlay);
-                dl->AddRectFilled(ImVec2(at.x - 6, at.y - 4), ImVec2(at.x + size.x + 6, at.y + size.y + 4), IM_COL32(0, 0, 0, 170));
-                dl->AddText(at, IM_COL32(255, 255, 0, 255), perf_overlay);
+                if (cfg.speed_line && perf_overlay[0]) { // the speed, top left
+                    const ImVec2 at(12, 10), size = ImGui::CalcTextSize(perf_overlay);
+                    dl->AddRectFilled(ImVec2(at.x - 6, at.y - 4), ImVec2(at.x + size.x + 6, at.y + size.y + 4), IM_COL32(0, 0, 0, 170));
+                    dl->AddText(at, IM_COL32(255, 255, 0, 255), perf_overlay);
+                }
+                if (menu_button_shown()) { // MENU, top right: a tap opens the launcher
+                    const ImVec2 a(1280 - 136, 14), b(1280 - 14, 62);
+                    dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 110), 10);
+                    dl->AddRect(a, b, IM_COL32(255, 255, 255, 120), 10.0f, 0, 2.0f);
+                    const char *label = "MENU";
+                    const ImVec2 ts = ImGui::CalcTextSize(label);
+                    dl->AddText(ImVec2((a.x + b.x - ts.x) / 2, (a.y + b.y - ts.y) / 2), IM_COL32(255, 255, 255, 200), label);
+                }
+                const uint64_t t = SDL_GetTicks();
+                if (game.get() != hinted) hinted = game.get(), hint_until = t + 6000; // a game started: say how to come back
+                if (t < hint_until) {
+                    const char *hint = "Press - and + together for the menu";
+                    const ImVec2 ts = ImGui::CalcTextSize(hint), at((1280 - ts.x) / 2, 720 - ts.y - 28);
+                    dl->AddRectFilled(ImVec2(at.x - 14, at.y - 8), ImVec2(at.x + ts.x + 14, at.y + ts.y + 8), IM_COL32(0, 0, 0, 160), 8);
+                    dl->AddText(at, IM_COL32(255, 255, 255, 230), hint);
+                }
             }
 #endif
             sync_native_audio();
