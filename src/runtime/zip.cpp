@@ -3,21 +3,40 @@
 #include <array>
 #include <cstring>
 #include <fstream>
+#if defined(__ARM_FEATURE_CRC32)
+#include <arm_acle.h>
+#endif
 
 namespace rt {
 
 uint32_t crc32(const uint8_t *data, size_t len, uint32_t crc) {
+    crc = ~crc;
+#if defined(__ARM_FEATURE_CRC32) // the CPU's own CRC-32 instructions (ARMv8 with +crc, e.g. the Switch)
+    for (; len >= 8; data += 8, len -= 8) {
+        uint64_t v;
+        std::memcpy(&v, data, 8);
+        crc = __crc32d(crc, v);
+    }
+    for (; len; data++, len--) crc = __crc32b(crc, *data);
+#else // eight bytes a step (slicing-by-8): table[k] is the CRC of a byte followed by k zero bytes
     static const auto table = [] {
-        std::array<uint32_t, 256> t{};
+        std::array<std::array<uint32_t, 256>, 8> t{};
         for (uint32_t i = 0; i < 256; i++) {
             uint32_t c = i;
             for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xedb88320u & (0u - (c & 1)));
-            t[i] = c;
+            t[0][i] = c;
         }
+        for (uint32_t i = 0; i < 256; i++)
+            for (int k = 1; k < 8; k++) t[k][i] = (t[k - 1][i] >> 8) ^ t[0][t[k - 1][i] & 0xff];
         return t;
     }();
-    crc = ~crc;
-    for (size_t i = 0; i < len; i++) crc = table[(crc ^ data[i]) & 0xff] ^ (crc >> 8);
+    for (; len >= 8; data += 8, len -= 8) {
+        const uint32_t a = crc ^ uint32_t(data[0] | data[1] << 8 | data[2] << 16 | uint32_t(data[3]) << 24);
+        crc = table[7][a & 0xff] ^ table[6][(a >> 8) & 0xff] ^ table[5][(a >> 16) & 0xff] ^ table[4][a >> 24] ^
+              table[3][data[4]] ^ table[2][data[5]] ^ table[1][data[6]] ^ table[0][data[7]];
+    }
+    for (; len; data++, len--) crc = table[0][(crc ^ *data) & 0xff] ^ (crc >> 8);
+#endif
     return ~crc;
 }
 
@@ -31,8 +50,14 @@ uint32_t rd32(const uint8_t *p) { return uint32_t(p[0] | p[1] << 8 | p[2] << 16 
 struct Bits {
     const uint8_t *p;
     size_t len, pos = 0;
-    uint32_t buf = 0;
+    uint32_t buf = 0; // n bits, the next one lowest; may hold bytes read ahead
     int n = 0;
+    void fill() { // read ahead to at least 25 bits, while the stream lasts
+        while (n <= 24 && pos < len) {
+            buf |= uint32_t(p[pos++]) << n;
+            n += 8;
+        }
+    }
     uint32_t get(int k) {
         while (n < k) {
             if (pos >= len) throw ZipError("deflate stream truncated");
@@ -44,12 +69,17 @@ struct Bits {
         n -= k;
         return v;
     }
-    void align() { buf = 0, n = 0; }
+    void align() { // to the next byte: the whole bytes read ahead go back to the stream
+        pos -= size_t((n & ~7) / 8);
+        buf = 0, n = 0;
+    }
 };
 
 struct Huffman {
+    static constexpr int kFast = 9; // codes up to this long decode with one look-up
     uint16_t counts[16] = {};
     uint16_t symbols[320] = {};
+    uint16_t fast[1 << kFast] = {}; // by the next kFast bits: symbol | length << 12 (0: a longer code)
     void build(const uint8_t *lengths, int num) {
         std::memset(counts, 0, sizeof counts);
         for (int i = 0; i < num; i++) counts[lengths[i]]++;
@@ -58,8 +88,24 @@ struct Huffman {
         for (int i = 1; i < 16; i++) offs[i] = uint16_t(offs[i - 1] + counts[i - 1]);
         for (int i = 0; i < num; i++)
             if (lengths[i]) symbols[offs[lengths[i]]++] = uint16_t(i);
+        // the canonical codes, as decode() reads them, sent first bit first: reversed
+        std::memset(fast, 0, sizeof fast);
+        uint32_t code = 0;
+        int index = 0;
+        for (int len = 1; len <= kFast; len++, code <<= 1)
+            for (int k = 0; k < counts[len]; k++, code++, index++) {
+                uint32_t rev = 0;
+                for (int i = 0; i < len; i++) rev |= ((code >> i) & 1) << (len - 1 - i);
+                for (uint32_t j = rev; j < (1u << kFast); j += 1u << len) fast[j] = uint16_t(symbols[index] | len << 12);
+            }
     }
     int decode(Bits &b) const {
+        b.fill();
+        if (const uint16_t f = fast[b.buf & ((1u << kFast) - 1)]; f && (f >> 12) <= b.n) {
+            b.buf >>= f >> 12;
+            b.n -= f >> 12;
+            return f & 0xfff;
+        }
         int code = 0, first = 0, index = 0;
         for (int len = 1; len < 16; len++) {
             code |= int(b.get(1));
@@ -154,7 +200,8 @@ void inflate(const uint8_t *in, size_t in_len, std::vector<uint8_t> &out) {
                 if (di >= 30) throw ZipError("bad deflate distance");
                 const size_t d = kDistBase[di] + b.get(kDistExtra[di]);
                 if (d > o) throw ZipError("bad deflate distance");
-                for (size_t k = 0; k < len; k++) put(out[o - d]);
+                if (len > out.size() - o) throw ZipError("deflate output longer than expected");
+                for (size_t k = 0; k < len; k++, o++) out[o] = out[o - d]; // (may overlap: byte by byte)
             }
         }
     }
