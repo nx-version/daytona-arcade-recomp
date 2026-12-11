@@ -188,6 +188,8 @@ void Controls::set_defaults() {
     // A pad is the only controller: it steers as the arcade wheel feels, and picks in the menus
     gamepad_fix = true;
     gamepad_menu = true;
+    stick_up_accel = true;
+    right_stick_pedals = true;
 #else
     b(Test, SDL_SCANCODE_F2, PadInput::None, 0);
     b(Service, SDL_SCANCODE_F3, PadInput::None, 0);
@@ -326,6 +328,20 @@ rt::Inputs Controls::sample(const bool *keys, const Devices &d) {
     }
     accel = value(Accelerate, keys, d);
     brake = value(Brake, keys, d);
+    if (d.pad && (stick_up_accel || right_stick_pedals)) {
+        // A stick's Y axis is negative forward. Past the dead zone, rescaled so full travel still reaches 1.
+        auto half = [&](SDL_GamepadAxis axis, float dir) {
+            const float x = std::clamp(SDL_GetGamepadAxis(d.pad, axis) / 32767.f * dir, 0.f, 1.f);
+            return x <= deadzone ? 0.f : (x - deadzone) / (1.f - deadzone);
+        };
+        // The left stick also steers, and its gate is round: pushed forward at 45 degrees for a hard turn, the forward
+        // half reads only about 0.7. Full throttle from there on, so steering hard does not lift off.
+        if (stick_up_accel) accel = std::max(accel, std::min(half(SDL_GAMEPAD_AXIS_LEFTY, -1.f) / 0.7f, 1.f));
+        if (right_stick_pedals) {
+            accel = std::max(accel, half(SDL_GAMEPAD_AXIS_RIGHTY, -1.f));
+            brake = std::max(brake, half(SDL_GAMEPAD_AXIS_RIGHTY, 1.f));
+        }
+    }
     // ADC ranges (MAME's daytona ports): steering 0x20-0xe0 centred on 0x80, pedals 0x20 (up) to 0xe0 (floored)
     const float s = std::clamp(steer, -1.f, 1.f);
     if (menu) {

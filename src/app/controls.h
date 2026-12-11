@@ -82,6 +82,9 @@ struct Controls {
     float wheel_return = 0.08f; // D-pad: lock returned per frame at the lightest spring
     float stick_range = 0.6f;   // pad stick: share of the lock reached by normal travel (full lock only at the very end)
     float stick_expo = 2.6f;    // pad stick: 1 = linear, higher = small pushes turn less
+    // Analogue pedals from a pad's sticks, on top of the bindings (a Switch pad's ZR and ZL are only on or off)
+    bool stick_up_accel = false;     // left stick forward accelerates, as far as it is pushed
+    bool right_stick_pedals = false; // right stick forward accelerates, back brakes
 
     void set_defaults();
     // Current value of an action, 0..1 (keys and buttons are 0 or 1).

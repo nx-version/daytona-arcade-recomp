@@ -670,6 +670,12 @@ Launcher::Result Launcher::draw(bool game_running, const Devices &devices) {
         range("Dead zone", c.deadzone, 0.0f, 0.4f, 0.02f, "%.0f%%", 100, "Stick and trigger travel ignored around rest.");
         toggle("Invert steering", c.steer_invert, "Left and right swapped.");
         toggle("Menus with the pad", c.gamepad_menu, "Circuit and transmission select: one push moves one choice.");
+        section("PEDALS (as far as the stick is pushed; ZR and ZL still work)");
+        toggle("Left stick forward accelerates", c.stick_up_accel,
+               "Push the steering stick forward to accelerate. Forward at an angle while turning hard still gives "
+               "full throttle.");
+        toggle("Right stick pedals", c.right_stick_pedals,
+               "Right stick forward accelerates, back brakes. The left stick only steers.");
         {
             const bool asking = ui.confirm == ui.rows;
             if (row("Reset to defaults", Button, nullptr, 0, false, asking ? "Press again" : "Reset",
@@ -684,6 +690,7 @@ Launcher::Result Launcher::draw(bool game_running, const Devices &devices) {
                     c.stick_range = d.stick_range, c.stick_expo = d.stick_expo;
                     c.wheel_turnin = d.wheel_turnin, c.wheel_return = d.wheel_return, c.wheel_weight = d.wheel_weight;
                     c.deadzone = d.deadzone, c.steer_invert = d.steer_invert;
+                    c.stick_up_accel = d.stick_up_accel, c.right_stick_pedals = d.right_stick_pedals;
                     ui.confirm = -1;
                     save();
                 }
