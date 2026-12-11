@@ -3,7 +3,6 @@
 #include <array>
 #include <cstring>
 #include <fstream>
-#include <iterator>
 
 namespace rt {
 
@@ -162,10 +161,19 @@ void inflate(const uint8_t *in, size_t in_len, std::vector<uint8_t> &out) {
     if (o != out.size()) throw ZipError("deflate output shorter than expected");
 }
 
-Zip::Zip(const std::string &path) {
-    std::ifstream f(path, std::ios::binary);
+std::vector<uint8_t> read_whole_file(const std::string &path) {
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
     if (!f) throw ZipError("cannot open " + path);
-    data_.assign(std::istreambuf_iterator<char>(f), {});
+    const std::streamoff size = f.tellg();
+    if (size < 0) throw ZipError("cannot read " + path);
+    std::vector<uint8_t> data(static_cast<size_t>(size));
+    f.seekg(0);
+    if (!f.read(reinterpret_cast<char *>(data.data()), size)) throw ZipError("cannot read " + path);
+    return data;
+}
+
+Zip::Zip(const std::string &path) {
+    data_ = read_whole_file(path);
     // end of central directory: the last 0x06054b50 within 64 KiB of the end
     const size_t n = data_.size();
     if (n < 22) throw ZipError(path + " is not a zip file");

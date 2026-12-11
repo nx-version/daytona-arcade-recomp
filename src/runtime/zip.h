@@ -17,6 +17,9 @@ struct ZipError : std::runtime_error {
 
 uint32_t crc32(const uint8_t *data, size_t len, uint32_t crc = 0);
 
+// The whole file at path, read in one go (throws ZipError if it cannot be read).
+std::vector<uint8_t> read_whole_file(const std::string &path);
+
 class Zip {
 public:
     explicit Zip(const std::string &path); // throws ZipError
