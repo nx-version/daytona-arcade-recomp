@@ -161,7 +161,10 @@ M2Board::Images import_rom_set(const std::string &zip_path) {
         if (l.region >= SoundProgram) continue; // the host tools run silent: no sound ROM needed
 #endif
         const std::vector<uint8_t> data = z->read(l.file); // CRC against the archive's own
-        if (data.size() != l.size || crc32(data.data(), data.size()) != l.crc)
+        // read() checked the data against the archive's CRC when it has one: that CRC is the data's
+        const Archive::Entry &e = z->entries().at(l.file);
+        const uint32_t crc = e.has_crc ? e.crc : crc32(data.data(), data.size());
+        if (data.size() != l.size || crc != l.crc)
             throw ZipError(std::string(l.file) + ": not the " + set.name + " ROM this build was recompiled from");
         std::vector<uint8_t> *r = nullptr;
         switch (l.region) {
