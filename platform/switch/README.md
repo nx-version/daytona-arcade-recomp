@@ -29,10 +29,16 @@ Switch-only changes in `src/app` are under `#ifdef __SWITCH__`: `main.cpp`,
 ## Requirements
 
 - devkitPro with devkitA64, libnx, deko3d and the tools `uam`, `nacptool`
-  and `elf2nro`.
-- SDL3 with the Switch backend and the deko3d GPU driver with read-only
-  storage buffers in the fragment stage, installed for the devkitA64
-  toolchain.
+  and `elf2nro`. deko3d is v0.5.0 with a fix of the blend state's alpha
+  destination factor: the `switch` branch of
+  [nx-version/deko3d](https://github.com/nx-version/deko3d) (8e57907), installed over
+  the package's.
+- SDL3 with the Switch backend and the deko3d GPU driver (with read-only
+  storage buffers in the vertex and fragment stages), installed for the devkitA64
+  toolchain: the `switch` branch of [nx-version/SDL](https://github.com/nx-version/SDL)
+  (d8209bd; SDL release-3.4.12 with the Switch backend of
+  [sdl3-switch](https://github.com/nx-version/sdl3-switch) and the driver). Its
+  `docs/README-switch-deko3d.md` has the build commands.
 - Python 3 and a host C++ compiler for the recompilation step.
 - Your own ROM set: `daytona` (Revision A) or `daytona93`, as a `.zip`.
 
